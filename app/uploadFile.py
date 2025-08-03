@@ -1,6 +1,9 @@
 from flask import Blueprint, request, jsonify, session, render_template
 import os
 import logging
+from PIL import Image
+import io
+import base64
 
 # 配置日志
 logging.basicConfig(level=logging.DEBUG)
@@ -145,3 +148,51 @@ def upload_video():
     else:
         logger.error(f"All video uploads failed: {errors}")
         return jsonify({'error': '所有视频上传失败', 'errors': errors}), 400
+
+@bp.route('/get_images', methods=['GET'])
+def get_images():
+    project_name = session.get('project_name')
+    if not project_name:
+        logger.error("No project name in session")
+        return jsonify({'error': '请先设置项目名'}), 400
+    project_root = os.path.join(bp.config['UPLOAD_FOLDER'], project_name)
+    project_path = os.path.join(bp.config['UPLOAD_FOLDER'], project_name, 'images')
+    if not os.path.exists(project_path):
+        logger.error(f"Project folder not found: {project_path}")
+        return jsonify({'error': '项目文件夹不存在'}), 400
+
+    images = []
+    thumbnail_dir = os.path.join(project_root, 'thumbnails')
+    # thumbnail_dir = os.path.join(project_path, 'thumbnails')
+    os.makedirs(thumbnail_dir, exist_ok=True)
+
+    for filename in os.listdir(project_path):
+        if filename.lower().endswith(('.png', '.jpg', '.jpeg')):
+            image_path = os.path.join(project_path, filename)
+            thumbnail_path = os.path.join(thumbnail_dir, f"thumb_{filename}")
+
+            # 生成略缩图
+            try:
+                with Image.open(image_path) as img:
+                    img.thumbnail((100, 100))
+                    img.save(thumbnail_path, 'JPEG')
+                    logger.debug(f"Generated thumbnail: {thumbnail_path}")
+
+                # 将略缩图转换为 base64 编码以便前端显示
+                with open(thumbnail_path, 'rb') as thumb_file:
+                    thumbnail_data = base64.b64encode(thumb_file.read()).decode('utf-8')
+                    images.append({
+                        'filename': filename,
+                        'path': f'/static/images/{filename}',  # 改为静态URL
+                        'thumbnail': f"data:image/jpeg;base64,{thumbnail_data}"
+                    })
+            except Exception as e:
+                logger.error(f"Failed to process image {filename}: {str(e)}")
+                images.append({'filename': filename, 'path': f'/static/images/{filename}', 'thumbnail': None, 'error': str(e)})
+
+    if not images:
+        logger.warning(f"No images found in {project_path}")
+        return jsonify({'message': '项目文件夹中没有图像', 'images': []})
+
+    logger.debug(f"Found {len(images)} images in {project_path}")
+    return jsonify({'message': '图像列表获取成功', 'images': images})
