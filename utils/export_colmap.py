@@ -1,3 +1,6 @@
+
+
+
 import random
 import numpy as np
 import glob
@@ -5,6 +8,7 @@ import os
 import copy
 import torch
 import torch.nn.functional as F
+from pathlib import Path  # 添加缺失的导入
 
 # Configure CUDA settings
 torch.backends.cudnn.enabled = True
@@ -27,6 +31,7 @@ vggt_model = None
 vggt_device = None
 vggt_resources = {}  # 存储加载的函数和资源
 
+
 def load_vggt_model():
     """加载 VGGT 模型"""
     global vggt_model, vggt_device, vggt_resources
@@ -42,11 +47,35 @@ def load_vggt_model():
         vggt_device = "cuda" if torch.cuda.is_available() else "cpu"
         logger.debug(f"Using device: {vggt_device}")
         vggt_model = VGGT()
-        vggt_model.load_state_dict(torch.hub.load_state_dict_from_url("https://huggingface.co/facebook/VGGT-1B/resolve/main/model.pt"))
+
+        # 尝试从本地加载模型
+        model_paths = [
+            Path(r"C:\Users\lm\.cache\torch\hub\checkpoints\model.pt"),
+            Path(__file__).parent / "model.pt",
+            Path(__file__).parent.parent / "model.pt"
+        ]
+
+        model_loaded = False
+        for path in model_paths:
+            if path.exists():
+                logger.debug(f"Loading model weights from {path}")
+                vggt_model.load_state_dict(torch.load(str(path), map_location=torch.device(vggt_device)))
+                model_loaded = True
+                break
+
+        if not model_loaded:
+            logger.warning("Local model.pt not found, downloading from Hugging Face")
+            vggt_model.load_state_dict(
+                torch.hub.load_state_dict_from_url(
+                    "https://huggingface.co/facebook/VGGT-1B/resolve/main/model.pt",
+                    map_location=torch.device(vggt_device))
+            )
+
         vggt_model.eval()
         vggt_model = vggt_model.to(vggt_device)
 
-        vggt_resources = {
+        # 确保资源字典被正确填充
+        vggt_resources.update({
             "model": vggt_model,
             "load_and_preprocess_images_square": load_and_preprocess_images_square,
             "pose_encoding_to_extri_intri": pose_encoding_to_extri_intri,
@@ -56,11 +85,17 @@ def load_vggt_model():
             "predict_tracks": predict_tracks,
             "batch_np_matrix_to_pycolmap": batch_np_matrix_to_pycolmap,
             "batch_np_matrix_to_pycolmap_wo_track": batch_np_matrix_to_pycolmap_wo_track
-        }
+        })
+        logger.debug("VGGT model and resources loaded successfully")
         return True
     except Exception as e:
         logger.error(f"Failed to load VGGT model: {str(e)}")
+        # 确保在失败时重置所有资源
+        vggt_model = None
+        vggt_device = "cpu"
+        vggt_resources = {}
         return False
+
 
 def run_VGGT(model, images, dtype, resolution=518):
     # images: [B, 3, H, W]
@@ -70,7 +105,12 @@ def run_VGGT(model, images, dtype, resolution=518):
     images = F.interpolate(images, size=(resolution, resolution), mode="bilinear", align_corners=False)
 
     with torch.no_grad():
-        with torch.cuda.amp.autocast(dtype=dtype):
+        # 只在CUDA可用时使用混合精度
+        if images.device.type == "cuda":
+            with torch.cuda.amp.autocast(dtype=dtype):
+                images = images[None]  # add batch dimension
+                aggregated_tokens_list, ps_idx = model.aggregator(images)
+        else:
             images = images[None]  # add batch dimension
             aggregated_tokens_list, ps_idx = model.aggregator(images)
 
@@ -84,6 +124,7 @@ def run_VGGT(model, images, dtype, resolution=518):
     depth_conf = depth_conf.squeeze(0).cpu().numpy()
     return extrinsic, intrinsic, depth_map, depth_conf
 
+
 def cleanup_vggt():
     """清理 VGGT 相关资源"""
     global vggt_model, vggt_device, vggt_resources
@@ -91,17 +132,18 @@ def cleanup_vggt():
         if vggt_model is not None:
             if vggt_device.startswith("cuda"):
                 vggt_model.cpu()  # 移动到 CPU 再清理
-                torch.cuda.empty_cache()  # 释放 GPU 显存
-                gc.collect()  # 强制垃圾回收
+            torch.cuda.empty_cache()  # 释放 GPU 显存
+            gc.collect()  # 强制垃圾回收
             del vggt_model  # 删除引用
             vggt_model = None
-        vggt_resources.clear()
+        vggt_resources = {}  # 重置资源字典
         if torch.cuda.is_available():
             torch.cuda.empty_cache()  # 再次清理残留
         gc.collect()
         logger.debug("VGGT resources cleaned up successfully")
     except Exception as e:
         logger.error(f"Failed to cleanup VGGT resources: {str(e)}")
+
 
 def export_to_colmap(image_folder, output_dir):
     global vggt_model, vggt_device, vggt_resources
@@ -127,14 +169,31 @@ def export_to_colmap(image_folder, output_dir):
         torch.cuda.manual_seed(seed)
         torch.cuda.manual_seed_all(seed)
 
-    dtype = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    # 修复：安全地确定数据类型
+    if torch.cuda.is_available():
+        try:
+            # 只有在CUDA可用时才尝试获取设备能力
+            device_capability = torch.cuda.get_device_capability()
+            dtype = torch.bfloat16 if device_capability[0] >= 8 else torch.float16
+        except Exception as e:
+            logger.warning(f"Failed to get CUDA capability: {str(e)}, using float32")
+            dtype = torch.float32
+    else:
+        logger.warning("CUDA not available, using float32")
+        dtype = torch.float32
+
+    device = vggt_device if vggt_device else "cuda" if torch.cuda.is_available() else "cpu"
     logger.debug(f"Using device: {device}, dtype: {dtype}")
 
     # 加载模型
     if vggt_model is None:
         if not load_vggt_model():
             return {'error': 'Failed to load VGGT model'}
+
+    # 确保资源字典已被正确填充
+    if "model" not in vggt_resources:
+        logger.error("VGGT resources not properly initialized")
+        return {'error': 'VGGT resources not properly initialized'}
 
     model = vggt_resources["model"]
     load_and_preprocess_images_square = vggt_resources["load_and_preprocess_images_square"]
@@ -156,7 +215,7 @@ def export_to_colmap(image_folder, output_dir):
     # 加载并预处理图像
     images, original_coords = load_and_preprocess_images_square(image_path_list, img_load_resolution)
     images = images.to(device)
-    original_coords = original_coords.to(device)
+    original_coords = original_coords.to(device) if original_coords is not None else None
     logger.debug(f"Loaded {len(images)} images from {image_folder}")
 
     # 运行 VGGT
@@ -167,7 +226,20 @@ def export_to_colmap(image_folder, output_dir):
         image_size = np.array(images.shape[-2:])
         scale = img_load_resolution / vggt_fixed_resolution
 
-        with torch.cuda.amp.autocast(dtype=dtype):
+        # 只在CUDA可用时使用混合精度
+        if images.device.type == "cuda":
+            with torch.cuda.amp.autocast(dtype=dtype):
+                pred_tracks, pred_vis_scores, pred_confs, points_3d, points_rgb = predict_tracks(
+                    images,
+                    conf=depth_conf,
+                    points_3d=points_3d,
+                    masks=None,
+                    max_query_pts=max_query_pts,
+                    query_frame_num=query_frame_num,
+                    keypoint_extractor="aliked+sp",
+                    fine_tracking=fine_tracking,
+                )
+        else:
             pred_tracks, pred_vis_scores, pred_confs, points_3d, points_rgb = predict_tracks(
                 images,
                 conf=depth_conf,
@@ -178,7 +250,8 @@ def export_to_colmap(image_folder, output_dir):
                 keypoint_extractor="aliked+sp",
                 fine_tracking=fine_tracking,
             )
-            torch.cuda.empty_cache()
+
+        torch.cuda.empty_cache()
 
         intrinsic[:, :2, :] *= scale
         track_mask = pred_vis_scores > vis_thresh
@@ -246,7 +319,7 @@ def export_to_colmap(image_folder, output_dir):
     reconstruction = rename_colmap_recons_and_rescale_camera(
         reconstruction,
         base_image_path_list,
-        original_coords.cpu().numpy(),
+        original_coords.cpu().numpy() if original_coords is not None else None,
         img_size=reconstruction_resolution,
         shift_point2d_to_original_res=True,
         shared_camera=shared_camera,
@@ -262,7 +335,10 @@ def export_to_colmap(image_folder, output_dir):
     logger.debug(f"Saved point cloud to {os.path.join(output_dir, 'points.ply')}")
 
     # 清理资源，模仿 reconstruct_images.py
-    del images, original_coords, extrinsic, intrinsic, depth_map, depth_conf, points_3d, points_rgb
+    del images, extrinsic, intrinsic, depth_map, depth_conf, points_3d, points_rgb
+    if original_coords is not None:
+        del original_coords
+
     if device.startswith("cuda"):
         torch.cuda.empty_cache()
     gc.collect()
@@ -271,8 +347,9 @@ def export_to_colmap(image_folder, output_dir):
 
     return {'message': '导出完成', 'output_path': output_dir}
 
+
 def rename_colmap_recons_and_rescale_camera(
-    reconstruction, image_paths, original_coords, img_size, shift_point2d_to_original_res=False, shared_camera=False
+        reconstruction, image_paths, original_coords, img_size, shift_point2d_to_original_res=False, shared_camera=False
 ):
     rescale_camera = True
 
@@ -281,7 +358,7 @@ def rename_colmap_recons_and_rescale_camera(
         pycamera = reconstruction.cameras[pyimage.camera_id]
         pyimage.name = image_paths[pyimageid - 1]
 
-        if rescale_camera:
+        if rescale_camera and original_coords is not None:
             pred_params = copy.deepcopy(pycamera.params)
             real_image_size = original_coords[pyimageid - 1, -2:]
             resize_ratio = max(real_image_size) / img_size
@@ -292,7 +369,7 @@ def rename_colmap_recons_and_rescale_camera(
             pycamera.width = real_image_size[0]
             pycamera.height = real_image_size[1]
 
-        if shift_point2d_to_original_res:
+        if shift_point2d_to_original_res and original_coords is not None:
             top_left = original_coords[pyimageid - 1, :2]
             for point2D in pyimage.points2D:
                 point2D.xy = (point2D.xy - top_left) * resize_ratio

@@ -5,7 +5,7 @@
       <paths name="lipy@10.100.132.150:22 password">
         <serverdata>
           <mappings>
-            <mapping deploy="/program/segmentProject" local="$PROJECT_DIR$" web="/" />
+            <mapping deploy="/program/run" local="$PROJECT_DIR$" web="/" />
           </mappings>
         </serverdata>
       </paths>

@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图像分割</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0a192f, #1e40af, #0a192f);
+            color: #fff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: rgba(0, 15, 30, 0.85);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+
+        header {
+            text-align: center;
+            padding: 25px 20px;
+            background: rgba(0, 30, 60, 0.7);
+            border-bottom: 2px solid #00a8ff;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: #00a8ff;
+            text-shadow: 0 0 10px rgba(0, 168, 255, 0.5);
+        }
+
+        .content {
+            display: flex;
+            min-height: 600px;
+        }
+
+        .thumbnail-panel {
+            width: 220px;
+            background: rgba(10, 25, 47, 0.8);
+            border-right: 1px solid #0c2d48;
+            padding: 15px 10px;
+            max-height: 600px; /* 限制最大高度 */
+            overflow-y: auto; /* 启用垂直滚动 */
+            scrollbar-width: thin; /* Firefox 滚动条宽度 */
+            scrollbar-color: #00a8ff rgba(0, 0, 0, 0.3); /* Firefox 滚动条颜色 */
+        }
+
+        /* WebKit 浏览器滚动条样式 */
+        .thumbnail-panel::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .thumbnail-panel::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 4px;
+        }
+
+        .thumbnail-panel::-webkit-scrollbar-thumb {
+            background: #00a8ff;
+            border-radius: 4px;
+        }
+
+        .thumbnail-panel::-webkit-scrollbar-thumb:hover {
+            background: #0098e0;
+        }
+
+        .thumbnail-header {
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #00a8ff;
+            color: #00a8ff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .thumbnail-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .thumbnail-item {
+            cursor: pointer;
+            border-radius: 8px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+            position: relative;
+        }
+
+        .thumbnail-item:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(0, 168, 255, 0.4);
+        }
+
+        .thumbnail-item.active {
+            border-color: #00a8ff;
+            box-shadow: 0 0 15px rgba(0, 168, 255, 0.6);
+        }
+
+        .thumbnail-item img {
+            width: 100%;
+            height: 120px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .thumbnail-label {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 5px;
+            font-size: 0.85rem;
+            text-align: center;
+        }
+
+        .main-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+        }
+
+        .image-container {
+            flex: 1;
+            background: rgba(0, 10, 20, 0.7);
+            border: 1px solid #0c3a5c;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            min-height: 500px;
+        }
+
+        #main-image {
+            max-width: 100%;
+            max-height: 100%;
+            box-shadow: 0 5px 25px rgba(0, 0, 0, 0.5);
+            cursor: crosshair;
+        }
+
+        .point {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+            z-index: 10;
+        }
+
+        .left-click {
+            background: #00a8ff;
+            border: 2px solid white;
+        }
+
+        .right-click {
+            background: #ff4d4d;
+            border: 2px solid white;
+        }
+
+        .mask {
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .instructions {
+            background: rgba(0, 40, 80, 0.6);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            border: 1px solid #0c5279;
+        }
+
+        .instructions h3 {
+            color: #00a8ff;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .instructions ul {
+            padding-left: 20px;
+            margin-top: 10px;
+        }
+
+        .instructions li {
+            margin-bottom: 8px;
+            line-height: 1.5;
+        }
+
+        .instructions code {
+            background: rgba(0, 20, 40, 0.7);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+
+        .legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 10px;
+            justify-content: center;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.9rem;
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+        }
+
+        .legend-left {
+            background: #00a8ff;
+        }
+
+        .legend-right {
+            background: #ff4d4d;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .button-group button {
+            padding: 5px 10px;
+            border: none;
+            border-radius: 5px;
+            color: white;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        #clear-points {
+            background: #ff4d4d;
+        }
+
+        #save-segmented-image {
+            background: #00a8ff;
+        }
+
+        #release-sam {
+            background: #ffa500;
+        }
+
+        @media (max-width: 900px) {
+            .content {
+                flex-direction: column;
+            }
+
+            .thumbnail-panel {
+                width: 100%;
+                max-height: 200px;
+                border-right: none;
+                border-bottom: 1px solid #0c2d48;
+                overflow-x: auto; /* 移动端水平滚动 */
+                overflow-y: hidden; /* 禁用垂直滚动 */
+            }
+
+            .thumbnail-list {
+                flex-direction: row;
+                overflow-x: auto;
+                padding-bottom: 10px;
+            }
+
+            .thumbnail-item {
+                min-width: 150px;
+            }
+
+            /* 移动端滚动条样式 */
+            .thumbnail-panel::-webkit-scrollbar {
+                height: 8px;
+            }
+
+            .thumbnail-panel::-webkit-scrollbar-track {
+                background: rgba(0, 0, 0, 0.3);
+                border-radius: 4px;
+            }
+
+            .thumbnail-panel::-webkit-scrollbar-thumb {
+                background: #00a8ff;
+                border-radius: 4px;
+            }
+
+            .thumbnail-panel::-webkit-scrollbar-thumb:hover {
+                background: #0098e0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>图像分割</h1>
+        </header>
+        <div class="content">
+            <div class="thumbnail-panel">
+                <div class="thumbnail-header">
+                    <span>图像库</span>
+                </div>
+                <div class="thumbnail-list" id="thumbnail-list">
+                    <!-- 缩略图将通过JS动态添加 -->
+                </div>
+            </div>
+
+            <div class="main-panel">
+                <div class="image-container" id="image-container">
+                    <img id="main-image" src="" alt="主图像">
+                    <!-- 提示点和掩码将动态添加到这里 -->
+                </div>
+
+                <div class="instructions">
+                    <h3>使用说明</h3>
+                    <ul>
+                        <li>从左侧选择要分割的图像</li>
+                        <li>在图像上 <strong>左键单击</strong> 添加 <span style="color:#00a8ff">正向提示点</span></li>
+                        <li>在图像上 <strong>右键单击</strong> 添加 <span style="color:#ff4d4d">负向提示点</span></li>
+                    </ul>
+                    <div class="button-group">
+                        <button id="clear-points">清除提示点</button>
+                        <button id="save-segmented-image">保存分割图像</button>
+                        <button id="release-sam">释放 SAM 模型</button>
+                    </div>
+                </div>
+
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color legend-left"></div>
+                        <span>正向提示(蓝色)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color legend-right"></div>
+                        <span>负向提示 (红色)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const projectName = "{{ project_name }}";
+        const apiBaseUrl = "{{ url_for('segment_object.sam_segmentation') }}";
+        const saveImageUrl = "{{ url_for('segment_object.save_segmented_image') }}";
+        const releaseSamUrl = "{{ url_for('segment_object.release_sam') }}";
+
+        let images = [];
+        let currentImageId = null;
+        let currentImageName = null;
+        let leftClicks = [];
+        let rightClicks = [];
+        let currentMask = null;
+        let imagePosition = { x: 0, y: 0, width: 0, height: 0 };
+        let originalImageSize = { width: 0, height: 0 };
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadImages();
+            document.getElementById('clear-points').addEventListener('click', clearPoints);
+            document.getElementById('save-segmented-image').addEventListener('click', saveSegmentedImage);
+            document.getElementById('release-sam').addEventListener('click', releaseSamModel);
+        });
+
+        function releaseSamModel() {
+            fetch(releaseSamUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(result => {
+                console.log('SAM model release result:', result.message);
+                alert("SAM 模型释放成功: " + result.message);
+            })
+            .catch(error => {
+                console.error('Error releasing SAM model:', error);
+                alert("释放 SAM 模型失败: " + error.message);
+            });
+        }
+
+        function loadImages() {
+            fetch(`/get_images?project_name=${encodeURIComponent(projectName)}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        console.error('Error loading images:', data.error);
+                        document.getElementById('thumbnail-list').innerHTML = `<p style="color: red;">${data.error}</p>`;
+                        return;
+                    }
+
+                    images = data.images.map((img, index) => ({
+                        id: index + 1,
+                        name: img.filename,
+                        url: img.path,
+                        thumbnail: img.thumbnail || img.path // 使用原图作为后备
+                    }));
+                    console.log('Loaded images:', images); // 调试图像数据
+                    if (images.length > 0) {
+                        currentImageId = images[0].id;
+                        currentImageName = images[0].name;
+                        renderThumbnails();
+                        loadImageAndPoints(currentImageId);
+                    } else {
+                        document.getElementById('thumbnail-list').innerHTML = '<p>没有可用的图像</p>';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching images:', error);
+                    document.getElementById('thumbnail-list').innerHTML = '<p style="color: red;">加载图像失败: ' + error.message + '</p>';
+                });
+        }
+
+        function renderThumbnails() {
+            const thumbnailList = document.getElementById('thumbnail-list');
+            thumbnailList.innerHTML = '';
+
+            images.forEach(image => {
+                const thumbnailItem = document.createElement('div');
+                thumbnailItem.className = `thumbnail-item ${image.id === currentImageId ? 'active' : ''}`;
+                thumbnailItem.dataset.id = image.id;
+
+                thumbnailItem.innerHTML = `
+                    <img src="${image.thumbnail}" alt="${image.name}" onerror="this.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPh/AAAA/wD6gKOmfQAAAABJRU5ErkJggg=='; this.nextSibling.innerHTML='缩略图加载失败';">
+                    <div class="thumbnail-label">${image.name}</div>
+                `;
+
+                thumbnailItem.addEventListener('click', function() {
+                    currentImageId = image.id;
+                    currentImageName = image.name;
+                    leftClicks = [];
+                    rightClicks = [];
+                    currentMask = null;
+                    const oldMask = document.querySelector('#image-container .mask');
+                    if (oldMask) oldMask.remove();
+                    renderThumbnails();
+                    loadImageAndPoints(currentImageId);
+                });
+
+                thumbnailList.appendChild(thumbnailItem);
+            });
+        }
+
+        function loadImageAndPoints(imageId) {
+            const image = images.find(img => img.id === imageId);
+            if (!image) {
+                console.error('No image found for ID:', imageId);
+                document.getElementById('image-container').innerHTML = '<p style="color: red;">图像未找到</p>';
+                return;
+            }
+
+            currentImageName = image.name;
+            const mainImage = document.getElementById('main-image');
+            mainImage.src = image.url;
+            mainImage.alt = image.name;
+
+            const imageContainer = document.getElementById('image-container');
+            const points = imageContainer.querySelectorAll('.point');
+            points.forEach(point => point.remove());
+            const oldMask = imageContainer.querySelector('.mask');
+            if (oldMask) oldMask.remove();
+
+            mainImage.onload = function() {
+                originalImageSize.width = mainImage.naturalWidth;
+                originalImageSize.height = mainImage.naturalHeight;
+                console.log('Main image loaded:', { url: image.url, originalWidth: originalImageSize.width, originalHeight: originalImageSize.height });
+                updateImagePosition();
+            };
+
+            mainImage.onerror = function() {
+                console.error('Failed to load main image:', image.url);
+                document.getElementById('image-container').innerHTML = '<p style="color: red;">主图像加载失败: ' + image.name + '</p>';
+            };
+
+            mainImage.removeEventListener('click', handleLeftClick);
+            mainImage.removeEventListener('contextmenu', handleRightClick);
+            mainImage.addEventListener('click', handleLeftClick);
+            mainImage.addEventListener('contextmenu', handleRightClick);
+        }
+
+        function updateImagePosition() {
+            const img = document.getElementById('main-image');
+            const container = document.getElementById('image-container');
+            const rectImg = img.getBoundingClientRect();
+            const rectContainer = container.getBoundingClientRect();
+
+            imagePosition = {
+                x: rectImg.left - rectContainer.left,
+                y: rectImg.top - rectContainer.top,
+                width: rectImg.width,
+                height: rectImg.height
+            };
+            console.log('Image position updated:', imagePosition);
+        }
+
+        window.addEventListener('resize', updateImagePosition);
+
+        function handleLeftClick(event) {
+            event.preventDefault();
+            const rect = event.target.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            const scaleX = originalImageSize.width / imagePosition.width;
+            const scaleY = originalImageSize.height / imagePosition.height;
+            const originalX = x * scaleX;
+            const originalY = y * scaleY;
+            addPoint(x, y, 'left-click');
+            leftClicks.push({ x: originalX, y: originalY });
+            console.log('Left click:', { display: { x, y }, original: { x: originalX, y: originalY } });
+            sendDataToBackend();
+        }
+
+        function handleRightClick(event) {
+            event.preventDefault();
+            const rect = event.target.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            const scaleX = originalImageSize.width / imagePosition.width;
+            const scaleY = originalImageSize.height / imagePosition.height;
+            const originalX = x * scaleX;
+            const originalY = y * scaleY;
+            addPoint(x, y, 'right-click');
+            rightClicks.push({ x: originalX, y: originalY });
+            console.log('Right click:', { display: { x, y }, original: { x: originalX, y: originalY } });
+            sendDataToBackend();
+        }
+
+        function addPoint(x, y, type) {
+            const point = document.createElement('div');
+            point.className = `point ${type}`;
+            point.style.left = `${imagePosition.x + x}px`;
+            point.style.top = `${imagePosition.y + y}px`;
+            document.getElementById('image-container').appendChild(point);
+        }
+
+        function sendDataToBackend() {
+            const data = {
+                project_name: projectName,
+                image_id: currentImageId,
+                image_name: currentImageName,
+                left_clicks: leftClicks,
+                right_clicks: rightClicks
+            };
+
+            fetch(apiBaseUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(data)
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(result => {
+                if (result.error) {
+                    console.error('Error saving points:', result.error);
+                } else {
+                    console.log('Points saved successfully:', result.message);
+                    if (result.mask) {
+                        currentMask = result.mask;
+                        const maskImg = new Image();
+                        maskImg.src = result.mask;
+                        maskImg.className = 'mask';
+                        maskImg.style.position = 'absolute';
+                        maskImg.style.top = `${imagePosition.y}px`;
+                        maskImg.style.left = `${imagePosition.x}px`;
+                        maskImg.style.width = `${imagePosition.width}px`;
+                        maskImg.style.height = `${imagePosition.height}px`;
+                        maskImg.style.opacity = '0.5';
+                        const oldMask = document.querySelector('#image-container .mask');
+                        if (oldMask) oldMask.remove();
+                        document.getElementById('image-container').appendChild(maskImg);
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error sending data to backend:', error);
+            });
+        }
+
+        function saveSegmentedImage() {
+            if (!currentImageName || !currentMask) {
+                console.error('No image selected or no mask available');
+                alert("保存分割图像失败: 未选择图像或无可用掩码");
+                return;
+            }
+
+            const data = {
+                project_name: projectName,
+                image_id: currentImageId,
+                image_name: currentImageName,
+                mask: currentMask
+            };
+
+            fetch(saveImageUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(data)
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(result => {
+                if (result.error) {
+                    console.error('Error saving segmented image:', result.error);
+                    alert("保存分割图像失败: " + result.error);
+                } else {
+                    console.log('Segmented image saved successfully:', result.message);
+                    alert("分割图像保存成功: " + result.message);
+                }
+            })
+            .catch(error => {
+                console.error('Error sending save image request:', error);
+                alert("保存分割图像失败: " + error.message);
+            });
+        }
+
+        function clearPoints() {
+            leftClicks = [];
+            rightClicks = [];
+            currentMask = null;
+            const imageContainer = document.getElementById('image-container');
+            const points = imageContainer.querySelectorAll('.point');
+            points.forEach(point => point.remove());
+            const oldMask = imageContainer.querySelector('.mask');
+            if (oldMask) oldMask.remove();
+            sendDataToBackend();
+        }
+    </script>
+</body>
+</html>
+{##}
+{#<!DOCTYPE html>#}
+{#<html lang="zh-CN">#}
+{#<head>#}
+{#    <meta charset="UTF-8">#}
+{#    <meta name="viewport" content="width=device-width, initial-scale=1.0">#}
+{#    <title>图像分割</title>#}
+{#    <style>#}
+{#        /* 保持原始样式不变 */#}
+{#        * {#}
+{#            margin: 0;#}
+{#            padding: 0;#}
+{#            box-sizing: border-box;#}
+{#            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;#}
+{#        }#}
+{##}
+{#        body {#}
+{#            background: linear-gradient(135deg, #0a192f, #1e40af, #0a192f);#}
+{#            color: #fff;#}
+{#            min-height: 100vh;#}
+{#            padding: 20px;#}
+{#        }#}
+{##}
+{#        .container {#}
+{#            max-width: 1400px;#}
+{#            margin: 0 auto;#}
+{#            background: rgba(0, 15, 30, 0.85);#}
+{#            border-radius: 15px;#}
+{#            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);#}
+{#            overflow: hidden;#}
+{#            backdrop-filter: blur(10px);#}
+{#        }#}
+{##}
+{#        header {#}
+{#            text-align: center;#}
+{#            padding: 25px 20px;#}
+{#            background: rgba(0, 30, 60, 0.7);#}
+{#            border-bottom: 2px solid #00a8ff;#}
+{#        }#}
+{##}
+{#        h1 {#}
+{#            font-size: 2.5rem;#}
+{#            margin-bottom: 10px;#}
+{#            color: #00a8ff;#}
+{#            text-shadow: 0 0 10px rgba(0, 168, 255, 0.5);#}
+{#        }#}
+{##}
+{#        .content {#}
+{#            display: flex;#}
+{#            min-height: 600px;#}
+{#        }#}
+{##}
+{#        .thumbnail-panel {#}
+{#            width: 220px;#}
+{#            background: rgba(10, 25, 47, 0.8);#}
+{#            border-right: 1px solid #0c2d48;#}
+{#            padding: 15px 10px;#}
+{#            max-height: 600px; /* 限制最大高度 */#}
+{#            overflow-y: auto; /* 启用垂直滚动 */#}
+{#            scrollbar-width: thin; /* Firefox 滚动条宽度 */#}
+{#            scrollbar-color: #00a8ff rgba(0, 0, 0, 0.3); /* Firefox 滚动条颜色 */#}
+{#        }#}
+{##}
+{#        /* WebKit 浏览器滚动条样式 */#}
+{#        .thumbnail-panel::-webkit-scrollbar {#}
+{#            width: 8px;#}
+{#        }#}
+{##}
+{#        .thumbnail-panel::-webkit-scrollbar-track {#}
+{#            background: rgba(0, 0, 0, 0.3);#}
+{#            border-radius: 4px;#}
+{#        }#}
+{##}
+{#        .thumbnail-panel::-webkit-scrollbar-thumb {#}
+{#            background: #00a8ff;#}
+{#            border-radius: 4px;#}
+{#        }#}
+{##}
+{#        .thumbnail-panel::-webkit-scrollbar-thumb:hover {#}
+{#            background: #0098e0;#}
+{#        }#}
+{##}
+{#        .thumbnail-header {#}
+{#            font-size: 1.2rem;#}
+{#            margin-bottom: 15px;#}
+{#            padding-bottom: 10px;#}
+{#            border-bottom: 1px solid #00a8ff;#}
+{#            color: #00a8ff;#}
+{#            display: flex;#}
+{#            align-items: center;#}
+{#            gap: 10px;#}
+{#        }#}
+{##}
+{#        .thumbnail-list {#}
+{#            display: flex;#}
+{#            flex-direction: column;#}
+{#            gap: 15px;#}
+{#        }#}
+{##}
+{#        .thumbnail-item {#}
+{#            cursor: pointer;#}
+{#            border-radius: 8px;#}
+{#            overflow: hidden;#}
+{#            transition: all 0.3s ease;#}
+{#            border: 2px solid transparent;#}
+{#            position: relative;#}
+{#        }#}
+{##}
+{#        .thumbnail-item:hover {#}
+{#            transform: translateY(-3px);#}
+{#            box-shadow: 0 5px 15px rgba(0, 168, 255, 0.4);#}
+{#        }#}
+{##}
+{#        .thumbnail-item.active {#}
+{#            border-color: #00a8ff;#}
+{#            box-shadow: 0 0 15px rgba(0, 168, 255, 0.6);#}
+{#        }#}
+{##}
+{#        .thumbnail-item img {#}
+{#            width: 100%;#}
+{#            height: 120px;#}
+{#            object-fit: cover;#}
+{#            display: block;#}
+{#        }#}
+{##}
+{#        .thumbnail-label {#}
+{#            position: absolute;#}
+{#            bottom: 0;#}
+{#            left: 0;#}
+{#            right: 0;#}
+{#            background: rgba(0, 0, 0, 0.7);#}
+{#            padding: 5px;#}
+{#            font-size: 0.85rem;#}
+{#            text-align: center;#}
+{#        }#}
+{##}
+{#        .main-panel {#}
+{#            flex: 1;#}
+{#            display: flex;#}
+{#            flex-direction: column;#}
+{#            padding: 20px;#}
+{#        }#}
+{##}
+{#        .image-container {#}
+{#            flex: 1;#}
+{#            background: rgba(0, 10, 20, 0.7);#}
+{#            border: 1px solid #0c3a5c;#}
+{#            border-radius: 10px;#}
+{#            display: flex;#}
+{#            justify-content: center;#}
+{#            align-items: center;#}
+{#            position: relative;#}
+{#            overflow: hidden;#}
+{#            min-height: 500px;#}
+{#        }#}
+{##}
+{#        #main-image {#}
+{#            max-width: 100%;#}
+{#            max-height: 100%;#}
+{#            box-shadow: 0 5px 25px rgba(0, 0, 0, 0.5);#}
+{#            cursor: crosshair;#}
+{#        }#}
+{##}
+{#        .point {#}
+{#            position: absolute;#}
+{#            width: 12px;#}
+{#            height: 12px;#}
+{#            border-radius: 50%;#}
+{#            transform: translate(-50%, -50%);#}
+{#            box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);#}
+{#            z-index: 10;#}
+{#        }#}
+{##}
+{#        .left-click {#}
+{#            background: #00a8ff;#}
+{#            border: 2px solid white;#}
+{#        }#}
+{##}
+{#        .right-click {#}
+{#            background: #ff4d4d;#}
+{#            border: 2px solid white;#}
+{#        }#}
+{##}
+{#        .mask {#}
+{#            pointer-events: none;#}
+{#            z-index: 5;#}
+{#            position: absolute;#}
+{#            top: 0;#}
+{#            left: 0;#}
+{#            width: 100%;#}
+{#            height: 100%;#}
+{#            object-fit: contain;#}
+{#            opacity: 0.5;#}
+{#        }#}
+{##}
+{#        .instructions {#}
+{#            background: rgba(0, 40, 80, 0.6);#}
+{#            border-radius: 10px;#}
+{#            padding: 15px;#}
+{#            margin-top: 20px;#}
+{#            border: 1px solid #0c5279;#}
+{#        }#}
+{##}
+{#        .instructions h3 {#}
+{#            color: #00a8ff;#}
+{#            margin-bottom: 10px;#}
+{#            display: flex;#}
+{#            align-items: center;#}
+{#            gap: 10px;#}
+{#        }#}
+{##}
+{#        .instructions ul {#}
+{#            padding-left: 20px;#}
+{#            margin-top: 10px;#}
+{#        }#}
+{##}
+{#        .instructions li {#}
+{#            margin-bottom: 8px;#}
+{#            line-height: 1.5;#}
+{#        }#}
+{##}
+{#        .instructions code {#}
+{#            background: rgba(0, 20, 40, 0.7);#}
+{#            padding: 2px 6px;#}
+{#            border-radius: 4px;#}
+{#            font-family: monospace;#}
+{#        }#}
+{##}
+{#        .legend {#}
+{#            display: flex;#}
+{#            gap: 20px;#}
+{#            margin-top: 10px;#}
+{#            justify-content: center;#}
+{#        }#}
+{##}
+{#        .legend-item {#}
+{#            display: flex;#}
+{#            align-items: center;#}
+{#            gap: 5px;#}
+{#            font-size: 0.9rem;#}
+{#        }#}
+{##}
+{#        .legend-color {#}
+{#            width: 16px;#}
+{#            height: 16px;#}
+{#            border-radius: 50%;#}
+{#        }#}
+{##}
+{#        .legend-left {#}
+{#            background: #00a8ff;#}
+{#        }#}
+{##}
+{#        .legend-right {#}
+{#            background: #ff4d4d;#}
+{#        }#}
+{##}
+{#        .button-group {#}
+{#            display: flex;#}
+{#            gap: 10px;#}
+{#            margin-top: 10px;#}
+{#            flex-wrap: wrap;#}
+{#        }#}
+{##}
+{#        .button-group button {#}
+{#            padding: 8px 15px;#}
+{#            border: none;#}
+{#            border-radius: 5px;#}
+{#            color: white;#}
+{#            cursor: pointer;#}
+{#            font-size: 0.9rem;#}
+{#            transition: all 0.3s ease;#}
+{#        }#}
+{##}
+{#        .button-group button:disabled {#}
+{#            opacity: 0.6;#}
+{#            cursor: not-allowed;#}
+{#        }#}
+{##}
+{#        #segment-btn {#}
+{#            background: #28a745;#}
+{#        }#}
+{##}
+{#        #segment-btn:hover:not(:disabled) {#}
+{#            background: #218838;#}
+{#        }#}
+{##}
+{#        #clear-points {#}
+{#            background: #ff4d4d;#}
+{#        }#}
+{##}
+{#        #save-segmented-image {#}
+{#            background: #00a8ff;#}
+{#        }#}
+{##}
+{#        #release-sam {#}
+{#            background: #ffa500;#}
+{#        }#}
+{##}
+{#        #status-message {#}
+{#            margin-top: 10px;#}
+{#            padding: 8px;#}
+{#            border-radius: 4px;#}
+{#            text-align: center;#}
+{#            display: none;#}
+{#        }#}
+{##}
+{#        .status-loading {#}
+{#            background: #ffc107;#}
+{#            color: #000;#}
+{#        }#}
+{##}
+{#        .status-success {#}
+{#            background: #28a745;#}
+{#            color: #fff;#}
+{#        }#}
+{##}
+{#        .status-error {#}
+{#            background: #dc3545;#}
+{#            color: #fff;#}
+{#        }#}
+{##}
+{#        @media (max-width: 900px) {#}
+{#            .content {#}
+{#                flex-direction: column;#}
+{#            }#}
+{##}
+{#            .thumbnail-panel {#}
+{#                width: 100%;#}
+{#                max-height: 200px;#}
+{#                border-right: none;#}
+{#                border-bottom: 1px solid #0c2d48;#}
+{#                overflow-x: auto; /* 移动端水平滚动 */#}
+{#                overflow-y: hidden; /* 禁用垂直滚动 */#}
+{#            }#}
+{##}
+{#            .thumbnail-list {#}
+{#                flex-direction: row;#}
+{#                overflow-x: auto;#}
+{#                padding-bottom: 10px;#}
+{#            }#}
+{##}
+{#            .thumbnail-item {#}
+{#                min-width: 150px;#}
+{#            }#}
+{##}
+{#            /* 移动端滚动条样式 */#}
+{#            .thumbnail-panel::-webkit-scrollbar {#}
+{#                height: 8px;#}
+{#            }#}
+{##}
+{#            .thumbnail-panel::-webkit-scrollbar-track {#}
+{#                background: rgba(0, 0, 0, 0.3);#}
+{#                border-radius: 4px;#}
+{#            }#}
+{##}
+{#            .thumbnail-panel::-webkit-scrollbar-thumb {#}
+{#                background: #00a8ff;#}
+{#                border-radius: 4px;#}
+{#            }#}
+{##}
+{#            .thumbnail-panel::-webkit-scrollbar-thumb:hover {#}
+{#                background: #0098e0;#}
+{#            }#}
+{#        }#}
+{#    </style>#}
+{#</head>#}
+{#<body>#}
+{#    <div class="container">#}
+{#        <header>#}
+{#            <h1>图像分割</h1>#}
+{#        </header>#}
+{#        <div class="content">#}
+{#            <div class="thumbnail-panel">#}
+{#                <div class="thumbnail-header">#}
+{#                    <span>图像库</span>#}
+{#                </div>#}
+{#                <div class="thumbnail-list" id="thumbnail-list">#}
+{#                    <!-- 缩略图将通过JS动态添加 -->#}
+{#                </div>#}
+{#            </div>#}
+{##}
+{#            <div class="main-panel">#}
+{#                <div class="image-container" id="image-container">#}
+{#                    <img id="main-image" src="" alt="主图像">#}
+{#                    <!-- 提示点和掩码将动态添加到这里 -->#}
+{#                </div>#}
+{##}
+{#                <div class="instructions">#}
+{#                    <h3>使用说明</h3>#}
+{#                    <ul>#}
+{#                        <li>从左侧选择要分割的图像</li>#}
+{#                        <li>在图像上 <strong>左键单击</strong> 添加 <span style="color:#00a8ff">正向提示点</span></li>#}
+{#                        <li>在图像上 <strong>右键单击</strong> 添加 <span style="color:#ff4d4d">负向提示点</span></li>#}
+{#                        <li>添加完成后点击 <strong>执行分割</strong> 按钮</li>#}
+{#                    </ul>#}
+{##}
+{#                    <div class="button-group">#}
+{#                        <button id="segment-btn">执行分割</button>#}
+{#                        <button id="clear-points">清除提示点</button>#}
+{#                        <button id="save-segmented-image">保存分割图像</button>#}
+{#                        <button id="release-sam">释放 SAM 模型</button>#}
+{#                    </div>#}
+{##}
+{#                    <div id="status-message"></div>#}
+{#                </div>#}
+{##}
+{#                <div class="legend">#}
+{#                    <div class="legend-item">#}
+{#                        <div class="legend-color legend-left"></div>#}
+{#                        <span>正向提示(蓝色)</span>#}
+{#                    </div>#}
+{#                    <div class="legend-item">#}
+{#                        <div class="legend-color legend-right"></div>#}
+{#                        <span>负向提示 (红色)</span>#}
+{#                    </div>#}
+{#                </div>#}
+{#            </div>#}
+{#        </div>#}
+{#    </div>#}
+{##}
+{#    <script>#}
+{#        const projectName = "{{ project_name }}";#}
+{#        const apiBaseUrl = "{{ url_for('segment_object.sam_segmentation') }}";#}
+{#        const saveImageUrl = "{{ url_for('segment_object.save_segmented_image') }}";#}
+{#        const releaseSamUrl = "{{ url_for('segment_object.release_sam') }}";#}
+{##}
+{#        let images = [];#}
+{#        let currentImageId = null;#}
+{#        let currentImageName = null;#}
+{#        let leftClicks = [];#}
+{#        let rightClicks = [];#}
+{#        let currentMask = null;#}
+{#        let imagePosition = { x: 0, y: 0, width: 0, height: 0 };#}
+{#        let originalImageSize = { width: 0, height: 0 };#}
+{#        let isSegmenting = false;#}
+{##}
+{#        document.addEventListener('DOMContentLoaded', function() {#}
+{#            loadImages();#}
+{#            document.getElementById('segment-btn').addEventListener('click', segmentImage);#}
+{#            document.getElementById('clear-points').addEventListener('click', clearPoints);#}
+{#            document.getElementById('save-segmented-image').addEventListener('click', saveSegmentedImage);#}
+{#            document.getElementById('release-sam').addEventListener('click', releaseSamModel);#}
+{##}
+{#            // 监听窗口大小变化#}
+{#            window.addEventListener('resize', function() {#}
+{#                updateImagePosition();#}
+{#                // 重新定位点#}
+{#                repositionPoints();#}
+{#            });#}
+{#        });#}
+{##}
+{#        function showStatus(message, type = 'info') {#}
+{#            const statusEl = document.getElementById('status-message');#}
+{#            statusEl.textContent = message;#}
+{#            statusEl.className = '';#}
+{#            statusEl.classList.add(type === 'loading' ? 'status-loading' :#}
+{#                                 type === 'success' ? 'status-success' :#}
+{#                                 type === 'error' ? 'status-error' : '');#}
+{#            statusEl.style.display = 'block';#}
+{#        }#}
+{##}
+{#        function hideStatus() {#}
+{#            document.getElementById('status-message').style.display = 'none';#}
+{#        }#}
+{##}
+{#        function releaseSamModel() {#}
+{#            fetch(releaseSamUrl, {#}
+{#                method: 'POST',#}
+{#                headers: {#}
+{#                    'Content-Type': 'application/json',#}
+{#                }#}
+{#            })#}
+{#            .then(response => {#}
+{#                if (!response.ok) {#}
+{#                    throw new Error(`HTTP错误! 状态: ${response.status}`);#}
+{#                }#}
+{#                return response.json();#}
+{#            })#}
+{#            .then(result => {#}
+{#                showStatus(`SAM模型释放成功: ${result.message}`, 'success');#}
+{#                console.log('SAM model release result:', result.message);#}
+{#            })#}
+{#            .catch(error => {#}
+{#                showStatus(`释放SAM模型失败: ${error.message}`, 'error');#}
+{#                console.error('Error releasing SAM model:', error);#}
+{#            });#}
+{#        }#}
+{##}
+{#        function loadImages() {#}
+{#            showStatus('加载图像中...', 'loading');#}
+{#            fetch(`/get_images?project_name=${encodeURIComponent(projectName)}`)#}
+{#                .then(response => response.json())#}
+{#                .then(data => {#}
+{#                    hideStatus();#}
+{#                    if (data.error) {#}
+{#                        showStatus(`加载图像错误: ${data.error}`, 'error');#}
+{#                        console.error('Error loading images:', data.error);#}
+{#                        return;#}
+{#                    }#}
+{##}
+{#                    images = data.images.map((img, index) => ({#}
+{#                        id: index + 1,#}
+{#                        name: img.filename,#}
+{#                        url: img.path,#}
+{#                        thumbnail: img.thumbnail || img.path#}
+{#                    }));#}
+{##}
+{#                    if (images.length > 0) {#}
+{#                        currentImageId = images[0].id;#}
+{#                        currentImageName = images[0].name;#}
+{#                        renderThumbnails();#}
+{#                        loadImageAndPoints(currentImageId);#}
+{#                    } else {#}
+{#                        showStatus('没有可用的图像', 'error');#}
+{#                        document.getElementById('thumbnail-list').innerHTML = '<p>没有可用的图像</p>';#}
+{#                    }#}
+{#                })#}
+{#                .catch(error => {#}
+{#                    hideStatus();#}
+{#                    showStatus(`加载图像失败: ${error.message}`, 'error');#}
+{#                    console.error('Error fetching images:', error);#}
+{#                });#}
+{#        }#}
+{##}
+{#        function renderThumbnails() {#}
+{#            const thumbnailList = document.getElementById('thumbnail-list');#}
+{#            thumbnailList.innerHTML = '';#}
+{##}
+{#            images.forEach(image => {#}
+{#                const thumbnailItem = document.createElement('div');#}
+{#                thumbnailItem.className = `thumbnail-item ${image.id === currentImageId ? 'active' : ''}`;#}
+{#                thumbnailItem.dataset.id = image.id;#}
+{##}
+{#                thumbnailItem.innerHTML = `#}
+{#                    <img src="${image.thumbnail}" alt="${image.name}" onerror="this.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPh/AAAA/wD6gKOmfQAAAABJRU5ErkJggg=='; this.nextSibling.innerHTML='缩略图加载失败';">#}
+{#                    <div class="thumbnail-label">${image.name}</div>#}
+{#                `;#}
+{##}
+{#                thumbnailItem.addEventListener('click', function() {#}
+{#                    currentImageId = image.id;#}
+{#                    currentImageName = image.name;#}
+{#                    leftClicks = [];#}
+{#                    rightClicks = [];#}
+{#                    currentMask = null;#}
+{#                    const oldMask = document.querySelector('#image-container .mask');#}
+{#                    if (oldMask) oldMask.remove();#}
+{#                    renderThumbnails();#}
+{#                    loadImageAndPoints(currentImageId);#}
+{#                });#}
+{##}
+{#                thumbnailList.appendChild(thumbnailItem);#}
+{#            });#}
+{#        }#}
+{##}
+{#        function loadImageAndPoints(imageId) {#}
+{#            const image = images.find(img => img.id === imageId);#}
+{#            if (!image) {#}
+{#                showStatus('图像未找到', 'error');#}
+{#                console.error('No image found for ID:', imageId);#}
+{#                return;#}
+{#            }#}
+{##}
+{#            currentImageName = image.name;#}
+{#            const mainImage = document.getElementById('main-image');#}
+{#            mainImage.src = image.url;#}
+{#            mainImage.alt = image.name;#}
+{##}
+{#            const imageContainer = document.getElementById('image-container');#}
+{#            const points = imageContainer.querySelectorAll('.point');#}
+{#            points.forEach(point => point.remove());#}
+{#            const oldMask = imageContainer.querySelector('.mask');#}
+{#            if (oldMask) oldMask.remove();#}
+{##}
+{#            mainImage.onload = function() {#}
+{#                originalImageSize.width = mainImage.naturalWidth;#}
+{#                originalImageSize.height = mainImage.naturalHeight;#}
+{#                updateImagePosition();#}
+{#                repositionPoints();#}
+{#            };#}
+{##}
+{#            mainImage.onerror = function() {#}
+{#                showStatus(`主图像加载失败: ${image.name}`, 'error');#}
+{#                console.error('Failed to load main image:', image.url);#}
+{#            };#}
+{##}
+{#            // 重新绑定事件#}
+{#            mainImage.removeEventListener('click', handleLeftClick);#}
+{#            mainImage.removeEventListener('contextmenu', handleRightClick);#}
+{#            mainImage.addEventListener('click', handleLeftClick);#}
+{#            mainImage.addEventListener('contextmenu', handleRightClick);#}
+{#        }#}
+{##}
+{#        function updateImagePosition() {#}
+{#            const img = document.getElementById('main-image');#}
+{#            const container = document.getElementById('image-container');#}
+{##}
+{#            if (!img || !container) return;#}
+{##}
+{#            const rectImg = img.getBoundingClientRect();#}
+{#            const rectContainer = container.getBoundingClientRect();#}
+{##}
+{#            imagePosition = {#}
+{#                x: rectImg.left - rectContainer.left,#}
+{#                y: rectImg.top - rectContainer.top,#}
+{#                width: rectImg.width,#}
+{#                height: rectImg.height#}
+{#            };#}
+{#        }#}
+{##}
+{#        function repositionPoints() {#}
+{#            // 移除所有现有的点#}
+{#            const points = document.querySelectorAll('.point');#}
+{#            points.forEach(point => point.remove());#}
+{##}
+{#            // 重新添加点（基于新的位置）#}
+{#            [...leftClicks, ...rightClicks].forEach(point => {#}
+{#                const scaleX = imagePosition.width / originalImageSize.width;#}
+{#                const scaleY = imagePosition.height / originalImageSize.height;#}
+{#                const displayX = point.x * scaleX;#}
+{#                const displayY = point.y * scaleY;#}
+{##}
+{#                const pointType = leftClicks.includes(point) ? 'left-click' : 'right-click';#}
+{#                addPoint(displayX, displayY, pointType);#}
+{#            });#}
+{#        }#}
+{##}
+{#        function handleLeftClick(event) {#}
+{#            event.preventDefault();#}
+{#            if (isSegmenting) return;#}
+{##}
+{#            const rect = event.target.getBoundingClientRect();#}
+{#            const x = event.clientX - rect.left;#}
+{#            const y = event.clientY - rect.top;#}
+{#            const scaleX = originalImageSize.width / imagePosition.width;#}
+{#            const scaleY = originalImageSize.height / imagePosition.height;#}
+{#            const originalX = x * scaleX;#}
+{#            const originalY = y * scaleY;#}
+{##}
+{#            addPoint(x, y, 'left-click');#}
+{#            leftClicks.push({ x: originalX, y: originalY });#}
+{#        }#}
+{##}
+{#        function handleRightClick(event) {#}
+{#            event.preventDefault();#}
+{#            if (isSegmenting) return;#}
+{##}
+{#            const rect = event.target.getBoundingClientRect();#}
+{#            const x = event.clientX - rect.left;#}
+{#            const y = event.clientY - rect.top;#}
+{#            const scaleX = originalImageSize.width / imagePosition.width;#}
+{#            const scaleY = originalImageSize.height / imagePosition.height;#}
+{#            const originalX = x * scaleX;#}
+{#            const originalY = y * scaleY;#}
+{##}
+{#            addPoint(x, y, 'right-click');#}
+{#            rightClicks.push({ x: originalX, y: originalY });#}
+{#        }#}
+{##}
+{#        function addPoint(x, y, type) {#}
+{#            const point = document.createElement('div');#}
+{#            point.className = `point ${type}`;#}
+{#            point.style.left = `${imagePosition.x + x}px`;#}
+{#            point.style.top = `${imagePosition.y + y}px`;#}
+{#            document.getElementById('image-container').appendChild(point);#}
+{#        }#}
+{##}
+{#        function segmentImage() {#}
+{#            if (!currentImageId || !currentImageName) {#}
+{#                showStatus('请先选择图像', 'error');#}
+{#                return;#}
+{#            }#}
+{##}
+{#            if (leftClicks.length === 0 && rightClicks.length === 0) {#}
+{#                showStatus('请添加至少一个提示点', 'error');#}
+{#                return;#}
+{#            }#}
+{##}
+{#            isSegmenting = true;#}
+{#            showStatus('正在分割图像...', 'loading');#}
+{#            const segmentBtn = document.getElementById('segment-btn');#}
+{#            segmentBtn.disabled = true;#}
+{##}
+{#            const data = {#}
+{#                project_name: projectName,#}
+{#                image_id: currentImageId,#}
+{#                image_name: currentImageName,#}
+{#                left_clicks: leftClicks,#}
+{#                right_clicks: rightClicks#}
+{#            };#}
+{##}
+{#            fetch(apiBaseUrl, {#}
+{#                method: 'POST',#}
+{#                headers: {#}
+{#                    'Content-Type': 'application/json',#}
+{#                },#}
+{#                body: JSON.stringify(data)#}
+{#            })#}
+{#            .then(response => {#}
+{#                if (!response.ok) {#}
+{#                    throw new Error(`HTTP错误! 状态: ${response.status}`);#}
+{#                }#}
+{#                return response.json();#}
+{#            })#}
+{#            .then(result => {#}
+{#                isSegmenting = false;#}
+{#                segmentBtn.disabled = false;#}
+{##}
+{#                if (result.error) {#}
+{#                    showStatus(`分割错误: ${result.error}`, 'error');#}
+{#                    console.error('Error during segmentation:', result.error);#}
+{#                } else {#}
+{#                    showStatus('分割完成', 'success');#}
+{#                    if (result.mask) {#}
+{#                        currentMask = result.mask;#}
+{#                        displayMask(result.mask);#}
+{#                    }#}
+{#                }#}
+{#            })#}
+{#            .catch(error => {#}
+{#                isSegmenting = false;#}
+{#                segmentBtn.disabled = false;#}
+{#                showStatus(`分割失败: ${error.message}`, 'error');#}
+{#                console.error('Error during segmentation:', error);#}
+{#            });#}
+{#        }#}
+{##}
+{#        function displayMask(maskData) {#}
+{#            const maskImg = new Image();#}
+{#            maskImg.onload = function() {#}
+{#                maskImg.className = 'mask';#}
+{#                maskImg.style.position = 'absolute';#}
+{#                maskImg.style.top = `0`;#}
+{#                maskImg.style.left = `0`;#}
+{#                maskImg.style.width = `100%`;#}
+{#                maskImg.style.height = `100%`;#}
+{#                maskImg.style.opacity = '0.5';#}
+{#                maskImg.style.objectFit = 'contain';#}
+{##}
+{#                const oldMask = document.querySelector('#image-container .mask');#}
+{#                if (oldMask) oldMask.remove();#}
+{##}
+{#                document.getElementById('image-container').appendChild(maskImg);#}
+{#            };#}
+{#            maskImg.src = maskData;#}
+{#        }#}
+{##}
+{#        function saveSegmentedImage() {#}
+{#            if (!currentImageId || !currentImageName) {#}
+{#                showStatus('请先选择图像', 'error');#}
+{#                return;#}
+{#            }#}
+{##}
+{#            if (!currentMask) {#}
+{#                showStatus('请先执行分割操作', 'error');#}
+{#                return;#}
+{#            }#}
+{##}
+{#            showStatus('正在保存图像...', 'loading');#}
+{##}
+{#            const data = {#}
+{#                project_name: projectName,#}
+{#                image_id: currentImageId,#}
+{#                image_name: currentImageName,#}
+{#                mask: currentMask#}
+{#            };#}
+{##}
+{#            fetch(saveImageUrl, {#}
+{#                method: 'POST',#}
+{#                headers: {#}
+{#                    'Content-Type': 'application/json',#}
+{#                },#}
+{#                body: JSON.stringify(data)#}
+{#            })#}
+{#            .then(response => {#}
+{#                if (!response.ok) {#}
+{#                    throw new Error(`HTTP错误! 状态: ${response.status}`);#}
+{#                }#}
+{#                return response.json();#}
+{#            })#}
+{#            .then(result => {#}
+{#                if (result.error) {#}
+{#                    showStatus(`保存失败: ${result.error}`, 'error');#}
+{#                    console.error('Error saving segmented image:', result.error);#}
+{#                } else {#}
+{#                    showStatus('图像保存成功', 'success');#}
+{#                    console.log('Segmented image saved successfully:', result.message);#}
+{#                }#}
+{#            })#}
+{#            .catch(error => {#}
+{#                showStatus(`保存失败: ${error.message}`, 'error');#}
+{#                console.error('Error saving image:', error);#}
+{#            });#}
+{#        }#}
+{##}
+{#        function clearPoints() {#}
+{#            leftClicks = [];#}
+{#            rightClicks = [];#}
+{#            currentMask = null;#}
+{#            const imageContainer = document.getElementById('image-container');#}
+{#            const points = imageContainer.querySelectorAll('.point');#}
+{#            points.forEach(point => point.remove());#}
+{#            const oldMask = imageContainer.querySelector('.mask');#}
+{#            if (oldMask) oldMask.remove();#}
+{#            showStatus('已清除所有提示点', 'success');#}
+{#        }#}
+{#    </script>#}
+{#</body>#}
+{#</html>#}

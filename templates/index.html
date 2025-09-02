@@ -1,96 +1,194 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <title>场景生成</title>
     <style>
-        body { margin: 0; font-family: Arial, sans-serif; }
-        #canvas { display: block; width: 100%; height: 600px; border: 2px solid black; }
-        .controls { position: static; background: white; padding: 10px; border-radius: 5px; }
-        .loading { display: none; }
+        body { margin: 0; font-family: Arial, sans-serif; display: flex; }
+        .navbar {
+            background-color: #f8f8f8;
+            width: 200px;
+            height: 100vh;
+            padding: 20px;
+            border-right: 2px solid #ccc;
+            display: flex;
+            flex-direction: column;
+        }
+        .navbar a {
+            margin: 10px 0;
+            text-decoration: none;
+            color: #333;
+            font-weight: bold;
+        }
+        .navbar a.active {
+            color: #007bff;
+            border-left: 3px solid #007bff;
+            padding-left: 10px;
+        }
+        .navbar a:hover {
+            color: #0056b3;
+        }
+        .content-container {
+            flex: 1;
+            overflow: auto;
+        }
+        .content {
+            display: none;
+        }
+        .content.active {
+            display: block;
+        }
+        #canvas-scene, #canvas-object {
+            display: block;
+            width: 100%;
+            height: 600px;
+            border: 2px solid black;
+        }
+        .controls {
+            position: static;
+            background: white;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .loading {
+            display: none;
+        }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
-    <div class="controls">
-        <h2>基于图像生成</h2>
-        <h3>创建项目</h3>
-        <div>
-            项目名称: <input type="text" id="project-name" />
-            <button onclick="createProject()">创建</button>
-        </div>
-        <h3>上传图像</h3>
-        <div>
-            选择图像: <input type="file" id="image-upload" multiple accept="image/*" />
-            <button onclick="uploadImages()">上传图像</button>
-        </div>
-        <h3>上传视频</h3>
-        <div>
-            选择视频: <input type="file" id="video-upload" multiple accept="video/*" />
-            <button onclick="uploadVideo()">上传视频</button>
-            <div>
-                抽取帧数: <input type="number" id="frame" min="1" value="10" />
-                <button onclick="frameExtraction()">抽帧</button>
-            </div>
-        </div>
-        <h3>重建场景</h3>
-        <button onclick="reconstruct()">开始重建</button>
-        <div>
-            置信度阈值: <input type="range" id="conf-threshold" min="0" max="100" value="50" /> <span id="conf-value">50%</span>
-        </div>
-        <div>
-            显示帧:
-            <select id="frame-selector">
-                <!-- 动态生成选项 -->
-            </select>
-        </div>
-        <button onclick="resetView()">重置视图</button>
-        <button onclick="closeRender()">关闭</button>
-        <button id="exportBtn" onclick="exportToColmap()">导出为COLMAP文件</button>
-        <p>点云数量: <span id="pointcloud-count">0</span></p>
+    <div class="navbar">
+        <a href="#scene-generation" class="active" onclick="switchModule('scene')">场景生成</a>
+        <a href="#object-generation" onclick="switchModule('object')">实物生成</a>
     </div>
-    <canvas id="canvas"></canvas>
-    <div class="loading" id="loading">加载中...</div>
+
+    <div class="content-container">
+        <!-- 场景生成模块 -->
+        <div id="scene-generation" class="content active">
+            <div class="controls">
+                <h2>基于图像生成</h2>
+                <h3>创建项目</h3>
+                <div>
+                    项目名称: <input type="text" id="project-name-scene" />
+                    <button onclick="createProject('scene')">创建</button>
+                </div>
+                <h3>上传图像</h3>
+                <div>
+                    选择图像: <input type="file" id="image-upload-scene" multiple accept="image/*" />
+                    <button onclick="uploadImages('scene')">上传图像</button>
+                </div>
+                <h3>上传视频</h3>
+                <div>
+                    选择视频: <input type="file" id="video-upload-scene" multiple accept="video/*" />
+                    <button onclick="uploadVideo('scene')">上传视频</button>
+                    <div>
+                        抽取帧数: <input type="number" id="frame-scene" min="1" value="10" />
+                        <button onclick="frameExtraction('scene')">抽帧</button>
+                    </div>
+                </div>
+                <h3>重建场景</h3>
+                <button onclick="reconstruct('scene')">开始重建</button>
+                <div>
+                    置信度阈值: <input type="range" id="conf-threshold-scene" min="0" max="100" value="50" /> <span id="conf-value-scene">50%</span>
+                </div>
+                <div>
+                    显示帧:
+                    <select id="frame-selector-scene">
+                        <!-- 动态生成选项 -->
+                    </select>
+                </div>
+                <button onclick="resetView('scene')">重置视图</button>
+                <button onclick="closeRender('scene')">关闭</button>
+                <button id="exportBtn-scene" onclick="exportToColmap('scene')">导出为COLMAP文件</button>
+                <p>点云数量: <span id="pointcloud-count-scene">0</span></p>
+            </div>
+            <canvas id="canvas-scene"></canvas>
+            <div class="loading" id="loading-scene">加载中...</div>
+        </div>
+
+        <!-- 实物生成模块 -->
+        <div id="object-generation" class="content">
+            <div class="controls">
+                <h2>基于图像生成</h2>
+                <h3>创建项目</h3>
+                <div>
+                    项目名称: <input type="text" id="project-name-object" />
+                    <button onclick="createProject('object')">创建</button>
+                </div>
+                <h3>上传图像</h3>
+                <div>
+                    选择图像: <input type="file" id="image-upload-object" multiple accept="image/*" />
+                    <button onclick="uploadImages('object')">上传图像</button>
+                </div>
+                <h3>上传视频</h3>
+                <div>
+                    选择视频: <input type="file" id="video-upload-object" multiple accept="video/*" />
+                    <button onclick="uploadVideo('object')">上传视频</button>
+                    <div>
+                        抽取帧数: <input type="number" id="frame-object" min="1" value="10" />
+                        <button onclick="frameExtraction('object')">抽帧</button>
+                    </div>
+                </div>
+                <button onclick="gotoSegmentation('object')">图像分割</button>
+                <h3>重建场景</h3>
+                <button onclick="reconstruct('object')">开始重建</button>
+                <div>
+                    置信度阈值: <input type="range" id="conf-threshold-object" min="0" max="100" value="50" /> <span id="conf-value-object">50%</span>
+                </div>
+                <div>
+                    显示帧:
+                    <select id="frame-selector-object">
+                        <!-- 动态生成选项 -->
+                    </select>
+                </div>
+                <button onclick="resetView('object')">重置视图</button>
+                <button onclick="closeRender('object')">关闭</button>
+                <button id="exportBtn-object" onclick="exportToColmap('object')">导出为COLMAP文件</button>
+                <p>点云数量: <span id="pointcloud-count-object">0</span></p>
+            </div>
+            <canvas id="canvas-object"></canvas>
+            <div class="loading" id="loading-object">加载中...</div>
+        </div>
+    </div>
 
     <script>
-        let scene, camera, renderer, controls;
-        let pointCloud = null;
+        let scenes = {}, cameras = {}, renderers = {}, controls = {}, pointClouds = {};
 
-        function initScene() {
-            scene = new THREE.Scene();
-            camera = new THREE.PerspectiveCamera(75, window.innerWidth / 600, 0.1, 1000);
-            const canvas = document.getElementById('canvas');
-            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-            renderer.setSize(window.innerWidth, 600);
-            renderer.setClearColor(0xffffff);
-            document.body.appendChild(renderer.domElement);
+        function initScene(module) {
+            scenes[module] = new THREE.Scene();
+            cameras[module] = new THREE.PerspectiveCamera(75, window.innerWidth / 600, 0.1, 1000);
+            const canvas = document.getElementById(`canvas-${module}`);
+            renderers[module] = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderers[module].setSize(window.innerWidth - 200, 600); // Adjust for navbar width
+            renderers[module].setClearColor(0xffffff);
+            document.getElementById(`${module}-generation`).appendChild(renderers[module].domElement);
 
-            // 初始化 OrbitControls 并调整参数
-            controls = new THREE.OrbitControls(camera, renderer.domElement);
-            controls.minPolarAngle = 0; // 最小极角
-            controls.maxPolarAngle = Math.PI; // 最大极角，允许完全上下查看
-            controls.minDistance = 1; // 最小距离
-            controls.maxDistance = 1000; // 最大距离
-            controls.enablePan = true; // 启用平移
-            controls.enableDamping = true; // 启用阻尼效果
-            controls.dampingFactor = 0.05; // 阻尼系数
-            camera.position.set(0, 0, 5); // 初始位置稍远，Z 轴向上
-            controls.target.set(0, 0, 0); // 目标在原点
-            controls.update();
+            controls[module] = new THREE.OrbitControls(cameras[module], renderers[module].domElement);
+            controls[module].minPolarAngle = 0;
+            controls[module].maxPolarAngle = Math.PI;
+            controls[module].minDistance = 0.1;
+            controls[module].maxDistance = 1000;
+            controls[module].enablePan = true;
+            controls[module].enableDamping = true;
+            controls[module].dampingFactor = 0.05;
+            cameras[module].position.set(0, 0, 5);
+            controls[module].target.set(0, 0, 0);
+            controls[module].update();
 
-            animate();
-            loadFrames();
+            animate(module);
+            loadFrames(module);
         }
 
-        function animate() {
-            requestAnimationFrame(animate);
-            if (controls) controls.update();
-            renderer.render(scene, camera);
+        function animate(module) {
+            requestAnimationFrame(() => animate(module));
+            if (controls[module]) controls[module].update();
+            renderers[module].render(scenes[module], cameras[module]);
         }
 
-        async function createProject() {
-            const projectName = document.getElementById('project-name').value;
+        async function createProject(module) {
+            const projectName = document.getElementById(`project-name-${module}`).value;
             if (!projectName) {
                 alert('请输入项目名称');
                 return;
@@ -99,19 +197,19 @@
                 const response = await fetch('/project', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ project_name: projectName })
+                    body: JSON.stringify({ project_name: projectName, module })
                 });
                 const result = await response.json();
                 alert(result.message || result.error);
-                if (result.message) loadFrames();
+                if (result.message) loadFrames(module);
             } catch (error) {
-                console.error('Failed to create project:', error.message);
+                console.error(`Failed to create project (${module}):`, error.message);
                 alert('错误: 创建项目失败');
             }
         }
 
-        async function uploadImages() {
-            const files = document.getElementById('image-upload').files;
+        async function uploadImages(module) {
+            const files = document.getElementById(`image-upload-${module}`).files;
             if (files.length === 0) {
                 alert('请选择图像');
                 return;
@@ -121,21 +219,21 @@
                 formData.append('images', file);
             }
             try {
-                const response = await fetch('/upload', {
+                const response = await fetch(`/upload?module=${module}`, {
                     method: 'POST',
                     body: formData
                 });
                 const result = await response.json();
                 alert(result.message || result.error);
-                if (result.message) loadFrames();
+                if (result.message) loadFrames(module);
             } catch (error) {
-                console.error('Failed to upload images:', error.message);
+                console.error(`Failed to upload images (${module}):`, error.message);
                 alert('错误: 上传图像失败');
             }
         }
 
-        async function uploadVideo() {
-            const files = document.getElementById('video-upload').files;
+        async function uploadVideo(module) {
+            const files = document.getElementById(`video-upload-${module}`).files;
             if (files.length === 0) {
                 alert('请选择视频');
                 return;
@@ -145,22 +243,22 @@
                 formData.append('videos', file);
             }
             try {
-                const response = await fetch('/uploadVideo', {
+                const response = await fetch(`/uploadVideo?module=${module}`, {
                     method: 'POST',
                     body: formData
                 });
                 const result = await response.json();
                 alert(result.message || result.error);
-                if (result.message) loadFrames();
+                if (result.message) loadFrames(module);
             } catch (error) {
-                console.error('Failed to upload video:', error.message);
+                console.error(`Failed to upload video (${module}):`, error.message);
                 alert('错误: 上传视频失败');
             }
         }
 
-        async function frameExtraction() {
-            const projectName = document.getElementById('project-name').value;
-            const frameCount = document.getElementById('frame').value;
+        async function frameExtraction(module) {
+            const projectName = document.getElementById(`project-name-${module}`).value;
+            const frameCount = document.getElementById(`frame-${module}`).value;
             if (!projectName) {
                 alert('请输入项目名称');
                 return;
@@ -169,50 +267,50 @@
                 alert('请输入有效的帧数');
                 return;
             }
-            document.getElementById('loading').style.display = 'block';
+            document.getElementById(`loading-${module}`).style.display = 'block';
             try {
                 const response = await fetch('/frameExtraction', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ project_name: projectName, frame: frameCount })
+                    body: JSON.stringify({ project_name: projectName, frame: frameCount, module })
                 });
                 const result = await response.json();
                 alert(result.message || result.error);
-                if (result.message) loadFrames();
+                if (result.message) loadFrames(module);
             } catch (error) {
-                console.error('Failed to extract frames:', error.message);
+                console.error(`Failed to extract frames (${module}):`, error.message);
                 alert('错误: 抽帧失败');
             } finally {
-                document.getElementById('loading').style.display = 'none';
+                document.getElementById(`loading-${module}`).style.display = 'none';
             }
         }
 
-        async function reconstruct() {
-            document.getElementById('loading').style.display = 'block';
+        async function reconstruct(module) {
+            document.getElementById(`loading-${module}`).style.display = 'block';
             try {
-                const response = await fetch('/reconstruct', {
+                const response = await fetch(`/reconstruct?module=${module}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' }
                 });
                 const result = await response.json();
                 if (result.error) {
                     alert(result.error);
-                    document.getElementById('loading').style.display = 'none';
+                    document.getElementById(`loading-${module}`).style.display = 'none';
                     return;
                 }
-                await loadPointCloud();
-                await loadFrames();
+                await loadPointCloud(module);
+                await loadFrames(module);
             } catch (error) {
-                console.error('Failed to reconstruct:', error.message);
+                console.error(`Failed to reconstruct (${module}):`, error.message);
                 alert('错误: 重建场景失败');
             } finally {
-                document.getElementById('loading').style.display = 'none';
+                document.getElementById(`loading-${module}`).style.display = 'none';
             }
         }
 
-        async function loadPointCloud() {
+        async function loadPointCloud(module) {
             try {
-                const response = await fetch('/api/pointcloud');
+                const response = await fetch(`/api/pointcloud?module=${module}`);
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
                 }
@@ -221,43 +319,41 @@
                     throw new Error(data.error);
                 }
 
-                console.log("Received colors:", data.colors.slice(0, 10));
-                document.getElementById('pointcloud-count').innerText = data.point_count || 0;
+                console.log(`Received colors (${module}):`, data.colors.slice(0, 10));
+                document.getElementById(`pointcloud-count-${module}`).innerText = data.point_count || 0;
 
-                if (pointCloud) scene.remove(pointCloud);
+                if (pointClouds[module]) scenes[module].remove(pointClouds[module]);
 
                 const geometry = new THREE.BufferGeometry();
                 const positions = new Float32Array(data.points.flat());
                 geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
-                // 修正倒立：沿 X 轴旋转 180 度
-                const matrix = new THREE.Matrix4().makeRotationX(Math.PI); // 沿 X 轴旋转 180 度
+                const matrix = new THREE.Matrix4().makeRotationX(Math.PI);
                 geometry.applyMatrix4(matrix);
 
                 const colorArray = new Uint8Array(data.colors.flat());
                 geometry.setAttribute('color', new THREE.Uint8BufferAttribute(colorArray, 3, true));
-                console.log("Geometry colors:", Array.from(geometry.getAttribute('color').array.slice(0, 30)));
+                console.log(`Geometry colors (${module}):`, Array.from(geometry.getAttribute('color').array.slice(0, 30)));
                 const material = new THREE.PointsMaterial({ size: 0.01, vertexColors: true, sizeAttenuation: true });
-                pointCloud = new THREE.Points(geometry, material);
-                scene.add(pointCloud);
+                pointClouds[module] = new THREE.Points(geometry, material);
+                scenes[module].add(pointClouds[module]);
 
-                // 动态调整相机位置，假设 Z 轴向上
                 const center = data.scene_center || [0, 0, 0];
                 const radius = Math.max(...data.points.map(p => Math.hypot(...p))) || 5;
-                camera.position.set(center[0], center[1], center[2] + radius * 2); // 相机沿 Z 轴正方向
-                controls.target.set(center[0], center[1], center[2]);
-                controls.update();
+                cameras[module].position.set(center[0], center[1], center[2] + radius * 2);
+                controls[module].target.set(center[0], center[1], center[2]);
+                controls[module].update();
             } catch (error) {
-                console.error('Failed to load pointcloud:', error.message, error.stack);
-                document.getElementById('pointcloud-count').innerText = '加载失败';
+                console.error(`Failed to load pointcloud (${module}):`, error.message, error.stack);
+                document.getElementById(`pointcloud-count-${module}`).innerText = '加载失败';
             }
         }
 
-        async function filterPointCloud() {
-            const confPercent = document.getElementById('conf-threshold').value;
-            const frame = document.getElementById('frame-selector').value;
+        async function filterPointCloud(module) {
+            const confPercent = document.getElementById(`conf-threshold-${module}`).value;
+            const frame = document.getElementById(`frame-selector-${module}`).value;
             try {
-                const response = await fetch('/api/filter-points', {
+                const response = await fetch(`/api/filter-points?module=${module}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ conf_percent: parseFloat(confPercent), frame: frame })
@@ -267,51 +363,49 @@
                     throw new Error(data.error);
                 }
 
-                console.log("Filtered colors:", data.colors.slice(0, 10));
-                document.getElementById('pointcloud-count').innerText = data.point_count;
+                console.log(`Filtered colors (${module}):`, data.colors.slice(0, 10));
+                document.getElementById(`pointcloud-count-${module}`).innerText = data.point_count;
 
-                if (pointCloud) scene.remove(pointCloud);
+                if (pointClouds[module]) scenes[module].remove(pointClouds[module]);
 
                 const geometry = new THREE.BufferGeometry();
                 const positions = new Float32Array(data.points.flat());
                 geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
-                // 修正倒立：沿 X 轴旋转 180 度
-                const matrix = new THREE.Matrix4().makeRotationX(Math.PI); // 沿 X 轴旋转 180 度
+                const matrix = new THREE.Matrix4().makeRotationX(Math.PI);
                 geometry.applyMatrix4(matrix);
 
                 const colorArray = new Uint8Array(data.colors.flat());
                 geometry.setAttribute('color', new THREE.Uint8BufferAttribute(colorArray, 3, true));
-                console.log("Geometry colors:", Array.from(geometry.getAttribute('color').array.slice(0, 30)));
+                console.log(`Geometry colors (${module}):`, Array.from(geometry.getAttribute('color').array.slice(0, 30)));
                 const material = new THREE.PointsMaterial({ size: 0.01, vertexColors: true, sizeAttenuation: true });
-                pointCloud = new THREE.Points(geometry, material);
-                scene.add(pointCloud);
+                pointClouds[module] = new THREE.Points(geometry, material);
+                scenes[module].add(pointClouds[module]);
 
-                // 动态调整相机位置
                 const center = data.scene_center || [0, 0, 0];
                 const radius = Math.max(...data.points.map(p => Math.hypot(...p))) || 5;
-                camera.position.set(center[0], center[1], center[2] + radius * 2);
-                controls.target.set(center[0], center[1], center[2]);
-                controls.update();
+                cameras[module].position.set(center[0], center[1], center[2] + radius * 2);
+                controls[module].target.set(center[0], center[1], center[2]);
+                controls[module].update();
             } catch (error) {
-                console.error('Failed to filter pointcloud:', error.message, error.stack);
-                document.getElementById('pointcloud-count').innerText = '加载失败';
+                console.error(`Failed to filter pointcloud (${module}):`, error.message, error.stack);
+                document.getElementById(`pointcloud-count-${module}`).innerText = '加载失败';
             }
         }
 
-        function resetView() {
-            if (pointCloud) {
+        function resetView(module) {
+            if (pointClouds[module]) {
                 const center = [0, 0, 0];
-                const radius = Math.max(...pointCloud.geometry.attributes.position.array.map((v, i) => i % 3 === 2 ? Math.hypot(...pointCloud.geometry.attributes.position.array.slice(i - 2, i + 1)) : 0)) || 5;
-                camera.position.set(center[0], center[1], center[2] + radius * 2);
-                controls.target.set(center[0], center[1], center[2]);
-                controls.update();
+                const radius = Math.max(...pointClouds[module].geometry.attributes.position.array.map((v, i) => i % 3 === 2 ? Math.hypot(...pointClouds[module].geometry.attributes.position.array.slice(i - 2, i + 1)) : 0)) || 5;
+                cameras[module].position.set(center[0], center[1], center[2] + radius * 2);
+                controls[module].target.set(center[0], center[1], center[2]);
+                controls[module].update();
             }
         }
 
-        async function loadFrames() {
+        async function loadFrames(module) {
             try {
-                const response = await fetch('/api/frames');
+                const response = await fetch(`/api/frames?module=${module}`);
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
                 }
@@ -320,7 +414,7 @@
                     throw new Error(data.error);
                 }
 
-                const frameSelector = document.getElementById('frame-selector');
+                const frameSelector = document.getElementById(`frame-selector-${module}`);
                 frameSelector.innerHTML = '<option value="all">所有帧</option>';
                 data.frames.forEach(frame => {
                     const option = document.createElement('option');
@@ -329,44 +423,44 @@
                     frameSelector.appendChild(option);
                 });
             } catch (error) {
-                console.error('Failed to load frames:', error.message);
+                console.error(`Failed to load frames (${module}):`, error.message);
             }
         }
 
-        async function closeRender() {
-            if (pointCloud) {
-                scene.remove(pointCloud);
-                pointCloud.geometry.dispose();
-                pointCloud.material.dispose();
-                pointCloud = null;
-                document.getElementById('pointcloud-count').innerText = '0';
-                renderer.render(scene, camera);
-                console.log('Front-end point cloud rendering closed.');
+        async function closeRender(module) {
+            if (pointClouds[module]) {
+                scenes[module].remove(pointClouds[module]);
+                pointClouds[module].geometry.dispose();
+                pointClouds[module].material.dispose();
+                pointClouds[module] = null;
+                document.getElementById(`pointcloud-count-${module}`).innerText = '0';
+                renderers[module].render(scenes[module], cameras[module]);
+                console.log(`Front-end point cloud rendering closed (${module}).`);
             }
             try {
-                const response = await fetch('/shutdown_vggt', {
+                const response = await fetch(`/shutdown_vggt?module=${module}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' }
                 });
                 const result = await response.json();
                 alert(result.message || result.error);
-                console.log('Back-end VGGT shutdown:', result.message);
+                console.log(`Back-end VGGT shutdown (${module}):`, result.message);
             } catch (error) {
-                console.error('Failed to shutdown VGGT:', error.message);
+                console.error(`Failed to shutdown VGGT (${module}):`, error.message);
                 alert('后端关闭 VGGT 失败');
             }
         }
 
-        async function exportToColmap() {
-            const projectName = document.getElementById('project-name').value;
+        async function exportToColmap(module) {
+            const projectName = document.getElementById(`project-name-${module}`).value;
             if (!projectName) {
                 alert('请先设置项目名称');
-                document.getElementById('loading').style.display = 'none';
+                document.getElementById(`loading-${module}`).style.display = 'none';
                 return;
             }
-            document.getElementById('loading').style.display = 'block';
+            document.getElementById(`loading-${module}`).style.display = 'block';
             try {
-                const response = await fetch('/export', {
+                const response = await fetch(`/export?module=${module}`, {
                     method: 'GET'
                 });
                 if (!response.ok) {
@@ -392,20 +486,44 @@
                 window.URL.revokeObjectURL(url);
                 alert('导出成功并开始下载');
             } catch (error) {
-                console.error('Failed to export to COLMAP:', error.message);
+                console.error(`Failed to export to COLMAP (${module}):`, error.message);
                 alert(`导出失败: ${error.message}`);
             } finally {
-                document.getElementById('loading').style.display = 'none';
+                document.getElementById(`loading-${module}`).style.display = 'none';
             }
         }
 
-        document.getElementById('conf-threshold').addEventListener('input', () => {
-            document.getElementById('conf-value').innerText = document.getElementById('conf-threshold').value + '%';
-            filterPointCloud();
-        });
-        document.getElementById('frame-selector').addEventListener('change', filterPointCloud);
+        function gotoSegmentation(module) {
+            const projectName = document.getElementById(`project-name-${module}`).value;
+            if (!projectName) {
+                alert('请先设置项目名称');
+                return;
+            }
+            // Redirect to seg.html with project name as query parameter
+            window.location.href = `seg.html?project_name=${encodeURIComponent(projectName)}`;
+        }
 
-        initScene();
+        function switchModule(module) {
+            document.querySelectorAll('.content').forEach(content => content.classList.remove('active'));
+            document.querySelectorAll('.navbar a').forEach(link => link.classList.remove('active'));
+            document.getElementById(`${module}-generation`).classList.add('active');
+            document.querySelector(`a[href="#${module}-generation"]`).classList.add('active');
+            if (!scenes[module]) initScene(module);
+        }
+
+        document.getElementById('conf-threshold-scene').addEventListener('input', () => {
+            document.getElementById('conf-value-scene').innerText = document.getElementById('conf-threshold-scene').value + '%';
+            filterPointCloud('scene');
+        });
+        document.getElementById('frame-selector-scene').addEventListener('change', () => filterPointCloud('scene'));
+
+        document.getElementById('conf-threshold-object').addEventListener('input', () => {
+            document.getElementById('conf-value-object').innerText = document.getElementById('conf-threshold-object').value + '%';
+            filterPointCloud('object');
+        });
+        document.getElementById('frame-selector-object').addEventListener('change', () => filterPointCloud('object'));
+
+        initScene('scene');
     </script>
     <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9632dee88c075397',t:'MTc1MzE4NjYwMi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script>
 </body>

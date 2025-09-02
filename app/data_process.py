@@ -1,3 +1,5 @@
+
+
 from flask import Blueprint, request, jsonify, session
 import os
 import logging
@@ -51,8 +53,8 @@ def frame_extraction():
         logger.error(f"项目视频文件夹未找到: {video_path}")
         return jsonify({'error': '项目视频文件夹不存在'}), 400
 
-    # 创建存储帧的文件夹
-    images_path = os.path.join(project_path, 'images')
+    # 关键修改：将帧保存到 original_images 文件夹
+    images_path = os.path.join(project_path, 'original_images')
     try:
         os.makedirs(images_path, exist_ok=True)
         logger.debug(f"确保图像存储文件夹存在: {images_path}")
